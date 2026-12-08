@@ -138,6 +138,11 @@ html.lenis, html.lenis body { height: auto; }
     linear-gradient(to bottom, rgba(246, 245, 240, 0.22), transparent 22%),
     linear-gradient(to top, rgba(246, 245, 240, 0.28), transparent 34%);
 }
+/* Clear-day has unfogged glass over shaded brick/trees/fire-escapes, so keep display type light with a soft scrim shadow. */
+[data-weather='clear-day'] .cd-head {
+  color: #faf9f5;
+  text-shadow: 0 4px 30px rgba(10, 14, 20, 0.68), 0 1px 6px rgba(10, 14, 20, 0.45);
+}
 
 /* Squeegee blade */
 .cd-blade { position: absolute; left: 0; right: 0; top: 0; height: 0; z-index: 3; pointer-events: none; visibility: hidden; will-change: transform; }
