@@ -307,7 +307,7 @@ export class GlassEngine {
   resize(w: number, h: number) {
     this.w = Math.max(1, w)
     this.h = Math.max(1, h)
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.75)
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5)
     this.sc = dpr
     this.canvas.width = Math.round(this.w * dpr)
     this.canvas.height = Math.round(this.h * dpr)
