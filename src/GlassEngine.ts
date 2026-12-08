@@ -21,6 +21,10 @@ uniform float uZoom;
 uniform float uDpr;
 uniform float uTime;
 uniform float uBlade;  // squeegee edge, 0 top → 1 bottom (-1 = none)
+uniform vec3 uFogTint;
+uniform float uFogMix;
+uniform float uPrecip; // 0 = none, 1 = rain, 2 = snow
+uniform float uFogEnabled; // 1 = condensation active (rain/snow), 0 = clear glass
 out vec4 o;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -39,20 +43,74 @@ vec2 cover(vec2 f) {
   return uv;
 }
 
+// 3-layer parallax rain streaks falling outside the loft glass
+float rainLayer(vec2 p, float scale, float speed, float t, float seed) {
+  vec2 st = p * vec2(scale * 1.45, scale * 0.24);
+  st.x += st.y * 0.22;                           // wind slant
+  st.y -= t * speed;
+  vec2 id = floor(st);
+  vec2 gv = fract(st) - 0.5;
+  float r = hash(id + seed);
+  if (r < 0.68) return 0.0;                      // sparse, cinematic streaks
+  float xOff = (hash(id + seed + 13.7) - 0.5) * 0.7;
+  float yOff = (hash(id + seed + 29.1) - 0.5) * 0.35;
+  vec2 d = gv - vec2(xOff, yOff);
+  float streak = smoothstep(0.032, 0.0, abs(d.x)) * smoothstep(0.46, 0.0, abs(d.y));
+  float head = smoothstep(0.42, -0.35, d.y);     // brighter at leading edge
+  return streak * (0.45 + 0.55 * head) * (0.5 + 0.5 * hash(id + seed + 51.3));
+}
+
+// 3-layer parallax drifting snow outside the loft glass
+float snowLayer(vec2 p, float scale, float speed, float t, float seed) {
+  vec2 st = p * scale;
+  st.y -= t * speed;
+  st.x += sin(st.y * 0.7 + t * 0.65 + seed) * 0.28 + t * 0.12;
+  vec2 id = floor(st);
+  vec2 gv = fract(st) - 0.5;
+  float r = hash(id + seed);
+  if (r < 0.56) return 0.0;
+  vec2 off = (hash22(id + seed + 7.3) - 0.5) * 0.68;
+  off.x += sin(t * (1.1 + r * 1.4) + r * 19.0) * 0.14;
+  float rad = 0.055 + 0.095 * pow(hash(id + seed + 31.4), 2.0);
+  float dist = length(gv - off);
+  return smoothstep(rad, rad * 0.18, dist) * (0.45 + 0.55 * hash(id + seed + 61.9));
+}
+
 void main() {
   vec2 f = vec2(gl_FragCoord.x / uRes.x, 1.0 - gl_FragCoord.y / uRes.y); // y down
   vec2 uv = cover(f);
   vec3 sharpC = texture(uSharp, uv).rgb;
 
-  float clear = texture(uMask, f).r;
+  // Outside weather precipitation (visible crisply through wiped glass, softened through fog)
+  vec2 aspectP = vec2(f.x * (uRes.x / uRes.y), f.y);
+  float precipAlpha = 0.0;
+  vec3 precipCol = vec3(0.82, 0.9, 1.0);
+  if (uPrecip > 0.5 && uPrecip < 1.5) {
+    float r1 = rainLayer(aspectP, 18.0, 2.4, uTime, 11.0);
+    float r2 = rainLayer(aspectP + vec2(0.37, 0.19), 28.0, 3.2, uTime, 47.0);
+    float r3 = rainLayer(aspectP + vec2(0.71, 0.53), 42.0, 4.1, uTime, 83.0);
+    precipAlpha = clamp(r1 * 0.42 + r2 * 0.30 + r3 * 0.18, 0.0, 0.65);
+    precipCol = mix(vec3(0.74, 0.84, 0.96), sharpC + vec3(0.35), 0.35);
+    sharpC = mix(sharpC, precipCol, precipAlpha);
+  } else if (uPrecip >= 1.5) {
+    float s1 = snowLayer(aspectP, 10.0, 0.52, uTime, 19.0);
+    float s2 = snowLayer(aspectP + vec2(0.41, 0.23), 18.0, 0.36, uTime, 53.0);
+    float s3 = snowLayer(aspectP + vec2(0.79, 0.61), 30.0, 0.22, uTime, 97.0);
+    precipAlpha = clamp(s1 * 0.72 + s2 * 0.50 + s3 * 0.30, 0.0, 0.88);
+    precipCol = vec3(0.95, 0.97, 1.0);
+    sharpC = mix(sharpC, precipCol, precipAlpha);
+  }
+
+  float clear = uFogEnabled > 0.5 ? texture(uMask, f).r : 1.0;
   if (uBlade >= 0.0) clear = max(clear, smoothstep(uBlade + 0.006, uBlade - 0.006, f.y));
   vec2 px = gl_FragCoord.xy / uDpr;              // css px, y up
   float dens = 0.82 + 0.18 * vnoise(px * 0.012 + vec2(0.0, uTime * 0.02)) ;
-  float fog = (1.0 - smoothstep(0.0, 1.0, clear)) * dens;
+  float fog = uFogEnabled > 0.5 ? (1.0 - smoothstep(0.0, 1.0, clear)) * dens : 0.0;
 
   vec3 fogC = texture(uFog, uv).rgb;
   vec3 fogRaw = fogC;
-  fogC = mix(fogC, vec3(0.9, 0.92, 0.9), 0.55);
+  fogC = mix(fogC, uFogTint, uFogMix);
+  fogC = mix(fogC, precipCol, precipAlpha * 0.28);
   fogC *= 0.97 + 0.05 * vnoise(px * 0.35);        // fine mist grain
 
   // condensation beads (they live in the fog; wiping takes them too)
@@ -80,16 +138,18 @@ void main() {
   vec3 col = mix(sharpC, fogC, fog);
   col = mix(col, mix(beadC, fogC, 0.3), beadA * 0.6);
 
-  // drips
-  vec4 dt = texture(uDrops, f);
-  if (dt.a > 0.01) {
-    vec2 n = (dt.rg - 0.5) * 2.0;                  // canvas space: y down
-    float nl = min(1.0, length(n));
-    vec3 dc = texture(uSharp, uv - n * 0.03 / uZoom).rgb;  // a drop is a little lens: flipped, magnified
-    dc *= 0.82 + 0.3 * (1.0 - nl);
-    dc += 0.7 * smoothstep(0.55, 0.95, dot(n, vec2(-0.55, -0.75)));
-    dc *= 1.0 - 0.5 * smoothstep(0.7, 1.0, nl) * smoothstep(-0.2, 0.8, dot(n, vec2(0.4, 0.9)));
-    col = mix(col, dc, smoothstep(0.05, 0.5, dt.a));
+  // drips (only when condensation is active)
+  if (uFogEnabled > 0.5) {
+    vec4 dt = texture(uDrops, f);
+    if (dt.a > 0.01) {
+      vec2 n = (dt.rg - 0.5) * 2.0;                  // canvas space: y down
+      float nl = min(1.0, length(n));
+      vec3 dc = texture(uSharp, uv - n * 0.03 / uZoom).rgb;  // a drop is a little lens: flipped, magnified
+      dc *= 0.82 + 0.3 * (1.0 - nl);
+      dc += 0.7 * smoothstep(0.55, 0.95, dot(n, vec2(-0.55, -0.75)));
+      dc *= 1.0 - 0.5 * smoothstep(0.7, 1.0, nl) * smoothstep(-0.2, 0.8, dot(n, vec2(0.4, 0.9)));
+      col = mix(col, dc, smoothstep(0.05, 0.5, dt.a));
+    }
   }
 
   // glass: faint tint + corner falloff
@@ -127,6 +187,11 @@ export class GlassEngine {
   private writeP = 0
   private blade = -1
   private zoom = 1
+  private fogTint: [number, number, number] = [0.54, 0.62, 0.72]
+  private fogMix = 0.42
+  private dripInterval: [number, number] = [0.7, 1.5]
+  private precipMode = 0
+  private foggy = true
 
   // drips
   private drops: Drop[] = []
@@ -139,7 +204,7 @@ export class GlassEngine {
   private time = 0
   private clearT = 0
   private last: { x: number; y: number } | null = null
-  private text = 'come in'
+  private text = 'new york'
 
   constructor(private canvas: HTMLCanvasElement, sharp: HTMLImageElement, fog: HTMLImageElement) {
     this.makeSprite()
@@ -165,7 +230,7 @@ export class GlassEngine {
       const loc = gl.getAttribLocation(prog, 'aPos')
       gl.enableVertexAttribArray(loc)
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
-      for (const n of ['uSharp', 'uFog', 'uMask', 'uDrops', 'uRes', 'uImg', 'uZoom', 'uDpr', 'uTime', 'uBlade'])
+      for (const n of ['uSharp', 'uFog', 'uMask', 'uDrops', 'uRes', 'uImg', 'uZoom', 'uDpr', 'uTime', 'uBlade', 'uFogTint', 'uFogMix', 'uPrecip', 'uFogEnabled'])
         this.u[n] = gl.getUniformLocation(prog, n)
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
       this.tex.sharp = this.texFrom(gl, 0, sharp, true)
@@ -314,6 +379,43 @@ export class GlassEngine {
     this.zoom = z
   }
 
+  /** Swap the skyline plates cleanly when live NYC weather resolves or the visitor switches moods. */
+  setPhotos(sharp: HTMLImageElement, fog: HTMLImageElement) {
+    const gl = this.gl
+    if (!gl || !this.ok) return
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.tex.sharp)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sharp)
+    gl.generateMipmap(gl.TEXTURE_2D)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, this.tex.fog)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, fog)
+    this.imgSize = [sharp.naturalWidth, sharp.naturalHeight]
+  }
+
+  setMood(
+    fogTint: [number, number, number],
+    fogMix: number,
+    dripInterval: [number, number],
+    precip: 'none' | 'rain' | 'snow' = 'none',
+    foggy = true,
+  ) {
+    const wasFoggy = this.foggy
+    this.fogTint = fogTint
+    this.fogMix = fogMix
+    this.dripInterval = dripInterval
+    this.precipMode = precip === 'rain' ? 1 : precip === 'snow' ? 2 : 0
+    this.foggy = foggy
+    if (!foggy) {
+      this.drops = []
+      this.beads = []
+      this.onClear?.(1)
+    } else if (!wasFoggy) {
+      this.fogAll()
+      this.dripFromWriting(4)
+    }
+  }
+
   /** fog everything back up */
   fogAll() {
     this.mask.fill(0)
@@ -340,6 +442,7 @@ export class GlassEngine {
 
   /** wipe along the pointer path (css px, stage space) */
   wipe(x: number, y: number, radius: number) {
+    if (!this.foggy) return
     const l = this.last
     this.last = { x, y }
     if (!l) {
@@ -379,6 +482,10 @@ export class GlassEngine {
   step(dt: number) {
     dt = Math.min(dt, 0.05)
     this.time += dt
+    if (!this.foggy) {
+      this.draw()
+      return
+    }
     const bladeOn = this.blade >= 0
 
     // ---- fog creeps back (values above 1 are a short "still wet" hold)
@@ -388,7 +495,8 @@ export class GlassEngine {
 
     // ---- ambient drips + the word's letters dripping
     if (!this.reduced && !bladeOn && this.time > this.nextAmbient) {
-      this.nextAmbient = this.time + 0.9 + Math.random() * 1.6
+      const [minD, maxD] = this.dripInterval
+      this.nextAmbient = this.time + minD + Math.random() * Math.max(0.1, maxD - minD)
       const x = Math.random() * this.w
       const y = Math.random() * this.h * 0.7
       if (this.clearAt(x, y) < 0.2) this.spawn(x, y, 2.5 + Math.random() * 2.5, 0.3 + Math.random() * 2.5)
@@ -505,6 +613,10 @@ export class GlassEngine {
     gl.uniform1f(u.uDpr, this.sc)
     gl.uniform1f(u.uTime, this.time)
     gl.uniform1f(u.uBlade, this.blade >= 0 ? this.blade / this.h : -1)
+    gl.uniform3f(u.uFogTint, this.fogTint[0], this.fogTint[1], this.fogTint[2])
+    gl.uniform1f(u.uFogMix, this.fogMix)
+    gl.uniform1f(u.uPrecip, this.reduced ? 0 : this.precipMode)
+    gl.uniform1f(u.uFogEnabled, this.foggy ? 1 : 0)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 

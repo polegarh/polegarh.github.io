@@ -2,7 +2,7 @@ const EXPERIENCE = [
   {
     org: 'Cypris AI',
     roles: [{ title: 'Senior Software Engineer', when: 'Mar 2025 – now', where: 'New York' }],
-    note: 'Building AI that does the work: an autonomous research agent that runs client research on its own, plus the search systems and infrastructure behind it.',
+    note: 'Building autonomous research agents and the search infrastructure behind them.',
   },
   {
     org: 'Total Expert',
@@ -18,27 +18,27 @@ const EXPERIENCE = [
   {
     org: 'CNA Insurance',
     roles: [{ title: 'Software Engineer', when: 'Aug 2019 – Dec 2020', where: 'Chicago' }],
-    note: 'Built a low-latency billing portal used daily by thousands, and client-facing Spring Boot and PostgreSQL services written test-first. Mentored engineers on Vue, mutation testing and clean code.',
+    note: 'Shipped a low-latency billing portal and Spring Boot / PostgreSQL services, test-first.',
   },
 ]
 
 const SIDE_PROJECTS = [
   {
-    name: 'A photo picker that roasts my friends',
-    body: 'Runs my photography through a vision model, picks the best shots, writes a caption that roasts whoever is in them, and posts to Instagram on its own.',
+    name: 'Photo picker that roasts my friends',
+    body: 'A vision model picks my best photos, writes a caption roasting whoever is in them, and posts to Instagram.',
   },
   {
-    name: 'An agentic trading desk',
-    body: 'Claude researches and places trades by itself, wired to Robinhood, with Telegram as the control panel.',
+    name: 'Agentic trading desk',
+    body: 'Claude researches and places trades on Robinhood, controlled from Telegram.',
   },
 ]
 
 const FACTS = [
-  ['Day job', 'Senior engineer at Cypris AI, teaching an agent to do client research on its own.'],
-  ['Side quest', 'Founding father of Budget & Chill.'],
-  ['Leadership training', 'Coaching sports teams. Honestly, more than any job.'],
+  ['Day job', 'Senior engineer at Cypris AI—building autonomous research agents.'],
+  ['Side quest', 'Founding Budget & Chill.'],
+  ['Leadership', 'Coaching sports teams. Honestly, more than any job.'],
   ['Pet peeve', 'Meetings that could have been a decision.'],
-  ['Fluent in', 'English, Russian, and roasting my friends in Instagram captions. A model does that for me now.'],
+  ['Fluent in', 'English, Russian, and roasting friends on IG (an AI does it now).'],
   ['Happy place', '90 °C, felt hat on, phone outside.'],
 ]
 
@@ -48,15 +48,15 @@ const ELSEWHERE = [
     kicker: 'Writing',
     name: 'Substack',
     handle: 'olegpuchkov.substack.com',
-    body: 'Personal thoughts, stories, passion projects and everything in between. Subscribe and it lands in your inbox.',
+    body: 'Thoughts, stories, and side projects—straight to your inbox.',
     cta: 'Subscribe',
   },
   {
     href: 'https://medium.com/@PuchkovOleg',
-    kicker: 'The archive',
+    kicker: 'Archive',
     name: 'Medium',
     handle: '@PuchkovOleg',
-    body: 'Older writing from earlier in my career, before the newsletter.',
+    body: 'Older engineering posts from earlier in my career.',
     cta: 'Read',
   },
   {
@@ -64,7 +64,7 @@ const ELSEWHERE = [
     kicker: 'Code',
     name: 'GitHub',
     handle: '@polegarh',
-    body: 'Two dozen public repos going back to college, from a Lisp compiler in Scala to iOS apps, plus the source of this site, fog engine included.',
+    body: 'Public repos, experiments, and the live-weather WebGL glass behind this site.',
     cta: 'Browse',
   },
 ]
@@ -79,15 +79,15 @@ export default function Profile() {
             Budget <em>&amp;</em> Chill
           </a>
         </h2>
-        <p className="pf-feature__lede">“Budgeting is just knowing where your money goes.”</p>
+        <p className="pf-feature__lede">Splitwise + Copilot combined—and a lot more intuitive.</p>
         <div className="pf-feature__cols">
           <p>
-            A budget and bill-splitting app for iPhone and the web. You check it on your phone every day and plan on the
-            web once a month. It connects to your bank read-only through Plaid, and splitting with friends is free.
+            I built it because I don’t understand why splitting payments should be so damn hard. Swipe to approve
+            charges, split with friends in a tap, and know where your money goes—on iPhone and the web.
           </p>
           <p>
-            I’m the founding father, and the company is part of the experiment: I run it as an office in the spirit of
-            Dunder Mifflin, staffed with its own cast, while I set the direction.
+            Also part of the experiment: I run the company like an autonomous Dunder Mifflin office, staffed with AI
+            agents while I set the direction.
           </p>
         </div>
         <a className="pf-btn" href="https://budgetchill.app" target="_blank" rel="noopener">
@@ -100,13 +100,11 @@ export default function Profile() {
         <div>
           <div className="pf-prose">
             <p>
-              I build production systems end to end. <em>Then I go sit in a sauna.</em>
+              I build production AI systems end to end. <em>From New York.</em>
             </p>
             <p>
-              Data pipeline, backend, frontend: I’ve shipped across all of them, mostly where the stakes are real users
-              and real revenue. I’ve led teams, mentored engineers and owned client relationships. These days AI does more
-              of the typing, so I think in systems and outcomes, direct the work, and still go deep when it counts. A
-              product-focused generalist who wants to get things done, which is why startups fit me.
+              Data pipelines, backend, frontend—mostly where real users and revenue are on the line. Product-minded
+              generalist who likes directing systems and shipping fast.
             </p>
           </div>
           <dl className="pf-fun">
@@ -121,7 +119,7 @@ export default function Profile() {
       </section>
 
       <section className="pf-block" aria-labelledby="pf-elsewhere">
-        <h2 id="pf-elsewhere" className="pf-h">Find me elsewhere</h2>
+        <h2 id="pf-elsewhere" className="pf-h">Elsewhere</h2>
         <ul className="pf-elsewhere">
           {ELSEWHERE.map((l) => (
             <li key={l.name}>
@@ -174,12 +172,12 @@ export default function Profile() {
 
       <section className="pf-block pf-facts" aria-label="Education and skills">
         <div>
-          <h2 className="pf-h">Education</h2>
+          <h2 id="pf-edu" className="pf-h">Education</h2>
           <p>DePaul University<br /><span className="pf-soft">BS, Computer Science</span></p>
           <p>Linköping University<br /><span className="pf-soft">BBA, Project Management</span></p>
         </div>
         <div>
-          <h2 className="pf-h">Toolbox</h2>
+          <h2 id="pf-tools" className="pf-h">Toolbox</h2>
           <p>AWS · C# · Vue.js · Java · Python · Spring Boot</p>
           <p>Certified Kubernetes Application Developer (CKAD)</p>
           <p className="pf-soft">English and Russian, both native</p>

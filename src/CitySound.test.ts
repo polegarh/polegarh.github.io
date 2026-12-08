@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SaunaSound, levelFor, wantsSound } from './SaunaSound'
+import { CitySound, YOUTUBE_VIDEO_ID, levelFor, wantsSound } from './CitySound'
 
 describe('levelFor', () => {
   it('is faint but audible while the glass is fogged', () => {
@@ -23,9 +23,13 @@ describe('levelFor', () => {
   })
 })
 
-describe('SaunaSound', () => {
-  it('does nothing, and does not throw, where there is no Web Audio', () => {
-    const s = new SaunaSound()
+describe('CitySound', () => {
+  it('targets the Good Morning New Yorkers track', () => {
+    expect(YOUTUBE_VIDEO_ID).toBe('8dylTrmOeUs')
+  })
+
+  it('does nothing, and does not throw, where there is no DOM', () => {
+    const s = new CitySound()
     s.start()
     expect(s.playing).toBe(false)
   })

@@ -3,8 +3,9 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import Lenis from 'lenis'
 import { GlassEngine } from './GlassEngine'
-import { FOG, SHARP } from './photos'
-import { SaunaSound, levelFor, wantsSound } from './SaunaSound'
+import { PLATES } from './photos'
+import { CitySound, levelFor, wantsSound } from './CitySound'
+import { MOODS, formatWeatherBadge, type NycWeather, type WeatherMood } from './weather'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -15,7 +16,7 @@ const smooth = (a: number, b: number, v: number) => {
 const sweepOf = (p: number) => smooth(0.1, 0.48, p)
 const zoomOf = (p: number) => 1 + 0.35 * smooth(0.55, 0.92, p)
 const CLEARED_AT = 0.52
-const SOUND_PREF = 'sauna-sound'
+const SOUND_PREF = 'nyc-window-sound'
 
 function readSoundPref() {
   try {
@@ -54,7 +55,14 @@ function loadImage(src: string) {
   })
 }
 
-export default function CondensationHero() {
+interface CondensationHeroProps {
+  weather: NycWeather
+  activeMood: WeatherMood
+  override: WeatherMood | null
+  onCycleMood: () => void
+}
+
+export default function CondensationHero({ weather, activeMood, override, onCycleMood }: CondensationHeroProps) {
   const trackRef = useRef<HTMLElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -65,9 +73,13 @@ export default function CondensationHero() {
   const stRef = useRef<ScrollTrigger | null>(null)
   const progressRef = useRef(0)
   const writeRef = useRef(0)
-  const soundRef = useRef<SaunaSound | null>(null)
+  const soundRef = useRef<CitySound | null>(null)
   const sweepRef = useRef(0)
   const clearFracRef = useRef(0)
+  const initialMoodRef = useRef<WeatherMood>(activeMood)
+  const isFoggy = MOODS[activeMood].foggy
+  const isFoggyRef = useRef(isFoggy)
+
   const [soundOn, setSoundOn] = useState(() => wantsSound(readSoundPref()))
   const reduced = usePrefersReducedMotion()
 
@@ -82,13 +94,14 @@ export default function CondensationHero() {
     const s = sweepOf(p)
     const y = -40 + (h + 80) * s
     sweepRef.current = s
-    soundRef.current?.setLevel(levelFor(s, clearFracRef.current))
+    const foggyNow = isFoggyRef.current
+    soundRef.current?.setLevel(foggyNow ? levelFor(s, clearFracRef.current) : 1)
     if (bladeRef.current) {
       bladeRef.current.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0)`
-      bladeRef.current.style.visibility = s > 0 && s < 1 ? 'visible' : 'hidden'
+      bladeRef.current.style.visibility = foggyNow && s > 0 && s < 1 ? 'visible' : 'hidden'
     }
     if (eng) {
-      eng.setBlade(s > 0 ? y : -1)
+      eng.setBlade(foggyNow && s > 0 ? y : -1)
       eng.setZoom(zoomOf(p))
     }
   }
@@ -97,7 +110,15 @@ export default function CondensationHero() {
   useEffect(() => {
     let alive = true
     let cleanup = () => {}
-    Promise.all([loadImage(SHARP), loadImage(FOG), document.fonts?.load('italic 100px "Instrument Serif"').catch(() => null)])
+    const initialMood = initialMoodRef.current
+    const initialPlates = PLATES[initialMood]
+    const initialCfg = MOODS[initialMood]
+
+    Promise.all([
+      loadImage(initialPlates.sharp),
+      loadImage(initialPlates.fog),
+      document.fonts?.load('italic 100px "Instrument Serif"').catch(() => null),
+    ])
       .then(([sharp, fog]) => {
         const stage = stageRef.current
         const canvas = canvasRef.current
@@ -109,9 +130,10 @@ export default function CondensationHero() {
         }
         engineRef.current = engine
         engine.reduced = reduced
+        engine.setMood(initialCfg.fogTint, initialCfg.fogMix, initialCfg.dripInterval, initialCfg.precip, initialCfg.foggy)
         engine.onClear = (f) => {
           clearFracRef.current = f
-          soundRef.current?.setLevel(levelFor(sweepRef.current, f))
+          soundRef.current?.setLevel(isFoggyRef.current ? levelFor(sweepRef.current, f) : 1)
           if (clearRef.current) clearRef.current.textContent = `${String(Math.round(f * 100)).padStart(2, '0')}%`
         }
         engine.resize(stage.clientWidth, stage.clientHeight)
@@ -178,17 +200,39 @@ export default function CondensationHero() {
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* ------------------------------------------------ live weather plate swap */
+  useEffect(() => {
+    const cfg = MOODS[activeMood]
+    isFoggyRef.current = cfg.foggy
+    if (!cfg.foggy && bladeRef.current) bladeRef.current.style.visibility = 'hidden'
+    soundRef.current?.setLevel(cfg.foggy ? levelFor(sweepRef.current, clearFracRef.current) : 1)
+    const eng = engineRef.current
+    if (!eng || !eng.ok) return
+    let alive = true
+    const plates = PLATES[activeMood]
+    eng.setMood(cfg.fogTint, cfg.fogMix, cfg.dripInterval, cfg.precip, cfg.foggy)
+    void Promise.all([loadImage(plates.sharp), loadImage(plates.fog)])
+      .then(([sharp, fog]) => {
+        if (!alive || engineRef.current !== eng) return
+        eng.setPhotos(sharp, fog)
+      })
+      .catch(() => {
+        /* keep current plate if swap fails */
+      })
+    return () => {
+      alive = false
+    }
+  }, [activeMood, state])
+
   useEffect(() => {
     if (engineRef.current) engineRef.current.reduced = reduced
   }, [reduced, state])
 
-  /* ------------------------------------------------ sound */
+  /* ------------------------------------------------ sound (Good Morning New Yorkers) */
   useEffect(() => {
-    const sound = new SaunaSound()
+    const sound = new CitySound()
     soundRef.current = sound
     sound.setLevel(levelFor(sweepRef.current, clearFracRef.current))
-    // on by default, but most browsers hold audio until a gesture; the first click, tap or key releases it
-    if (wantsSound(readSoundPref())) sound.start()
     const onGesture = (e: Event) => {
       if (e.target instanceof Element && e.target.closest('.cd-sound')) return
       off()
@@ -235,8 +279,6 @@ export default function CondensationHero() {
       down = false
     }
     const leave = (e: PointerEvent) => e.pointerType !== 'touch' && engineRef.current?.lift()
-    // touch uses touch events: they keep firing while the page scrolls, so a
-    // finger both scrolls and wipes, the way it would on real glass
     const tStart = (e: TouchEvent) => {
       if (onUi(e.target)) return
       engineRef.current?.lift()
@@ -296,7 +338,7 @@ export default function CondensationHero() {
           .from('.cd-sub__in, .cd-dock__in', { opacity: 0, y: 10, duration: 1.2, stagger: 0.1 }, 0.8)
       }
 
-      const target = { p: 0 } // fresh per run: a StrictMode revert can't zero a shared object
+      const target = { p: 0 }
       const tl = gsap.timeline({ paused: true, defaults: { ease: 'none' } })
       tl.to(target, { p: 1, duration: 1, onUpdate: () => apply(target.p) }, 0)
         .to('.cd-head, .cd-sub, .cd-dock', { opacity: 0, y: -20, duration: 0.06, stagger: 0.015 }, 0.04)
@@ -313,7 +355,6 @@ export default function CondensationHero() {
         scrub: reduced ? false : 0.6,
         onUpdate(self) {
           if (!reduced) return
-          // discrete states only: fogged → clear → inside
           const p = self.progress > 0.75 ? 1 : self.progress > 0.25 ? CLEARED_AT : 0
           tl.progress(p)
           apply(p)
@@ -344,15 +385,21 @@ export default function CondensationHero() {
     })
 
   const glass = state === 'ready'
+  const badge = formatWeatherBadge(weather, override)
+  const fallbackImg = PLATES[activeMood].sharp
+  const weatherLine =
+    override === null && weather.live && weather.tempF !== null
+      ? `New York right now: ${weather.tempF}°F, ${weather.condition.toLowerCase()}.`
+      : `New York · ${MOODS[activeMood].label}.`
 
   return (
-    <div className="cd-root" data-state={state}>
-      <section ref={trackRef} className="cd-track" aria-label="A fogged sauna window">
-        <div ref={stageRef} className={`cd-stage${glass ? ' is-live' : ''}`}>
+    <div className="cd-root" data-state={state} data-weather={activeMood}>
+      <section ref={trackRef} className="cd-track" aria-label="New York apartment window synced to live NYC weather">
+        <div ref={stageRef} className={`cd-stage${glass && isFoggy ? ' is-live' : ''}`}>
           <canvas ref={canvasRef} className="cd-gl" aria-hidden="true" />
           {(state === 'nogl' || state === 'error') && (
             <div className="cd-fallback" aria-hidden="true">
-              {state === 'nogl' && <img src={SHARP} alt="" />}
+              {state === 'nogl' && <img src={fallbackImg} alt="" />}
             </div>
           )}
 
@@ -364,10 +411,25 @@ export default function CondensationHero() {
           </div>
 
           <header className="cd-top">
-            <span>Oleg Puchkov</span>
-            <span className="cd-top__c">Engineer, <em>New York</em></span>
+            <span className="cd-brand">Oleg Puchkov</span>
+            <button
+              type="button"
+              className="cd-weather-btn"
+              onClick={onCycleMood}
+              title="Synced to live NYC weather — click to preview other weather moods"
+            >
+              <i className={`cd-dot${override === null && weather.live ? ' is-live' : ''}`} aria-hidden="true" />
+              <span>{badge}</span>
+              <span className="cd-weather-btn__hint" aria-hidden="true">
+                {override ? 'Preview' : 'Live'}
+              </span>
+            </button>
             <span className="cd-top__r">
-              Glass clear <b ref={clearRef}>00%</b>
+              {isFoggy && (
+                <span className="cd-clear-readout">
+                  Glass clear <b ref={clearRef}>00%</b>
+                </span>
+              )}
               <button type="button" className="cd-sound" aria-pressed={soundOn} onClick={toggleSound}>
                 {soundOn ? 'Sound on' : 'Sound off'}
               </button>
@@ -382,46 +444,53 @@ export default function CondensationHero() {
           <div className="cd-sub">
             <p className="cd-sub__in">
               {state === 'nogl'
-                ? 'Your browser can’t draw the fogged glass (WebGL2 is off), so here is the clear view.'
+                ? `${weatherLine} WebGL2 is off—showing the clear view.`
                 : state === 'error'
-                  ? 'The photo behind the glass didn’t load. Check your connection and reload.'
-                  : isTouch
-                    ? 'It’s 90 °C in the sauna and 3 °C out. Drag a finger across the glass to look in.'
-                    : 'It’s 90 °C in the sauna and 3 °C out. Move across the glass to wipe it; hold to wipe wider.'}
+                  ? 'Street view failed to load. Refresh to retry.'
+                  : !isFoggy
+                    ? `${weatherLine} Clear glass—scroll to explore.`
+                    : isTouch
+                      ? `${weatherLine} Drag across the glass.`
+                      : `${weatherLine} Wipe the glass or scroll.`}
             </p>
           </div>
 
           <div className="cd-dock">
             <div className="cd-dock__in">
-              <button type="button" onClick={() => engineRef.current?.fogAll()} disabled={!glass}>Fog it up</button>
-              <button type="button" onClick={() => scrollToProgress(CLEARED_AT)}>Clear the glass ↓</button>
+              {isFoggy && (
+                <button type="button" onClick={() => engineRef.current?.fogAll()} disabled={!glass}>Fog it up</button>
+              )}
+              <button type="button" onClick={() => scrollToProgress(isFoggy ? CLEARED_AT : 1)}>Explore work ↓</button>
             </div>
           </div>
 
           <p className="cd-note" aria-hidden="true">
-            I build software. <em>I also like sauna.</em>
+            I build production AI systems. <em>End to end.</em>
           </p>
 
           <div className="cd-final">
-            <p className="cd-final__kicker">Senior engineer · Cypris AI · New York</p>
+            <p className="cd-final__kicker">New York · Cypris AI · Budget &amp; Chill</p>
             <h2 className="cd-final__title">
-              Welcome to <br />
-              my <em>world.</em>
+              Built in <br />
+              <em>New York.</em>
             </h2>
-            <p className="cd-final__body">I build production systems end to end: data pipeline, backend, frontend. Lately I’m also running a small company of my own.</p>
+            <p className="cd-final__body">
+              Home base. Building autonomous AI at Cypris AI and founding Budget &amp; Chill—with a window synced live
+              to NYC weather.
+            </p>
             <div className="cd-final__actions">
               <a className="cd-final__btn" href="#work">
                 See the work <span aria-hidden="true">↓</span>
               </a>
               <button type="button" className="cd-final__btn" onClick={fogAgain}>
-                Fog it up again <span aria-hidden="true">↑</span>
+                {isFoggy ? 'Fog it up again' : 'Back to the window'} <span aria-hidden="true">↑</span>
               </button>
             </div>
           </div>
 
           {state === 'loading' && (
             <div className="cd-loader" role="status">
-              Warming the glass…
+              Checking New York weather…
             </div>
           )}
         </div>

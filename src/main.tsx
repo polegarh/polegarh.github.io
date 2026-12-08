@@ -6,14 +6,10 @@ import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-mono/500.css'
 import './condensation.css'
 import './profile.css'
-import CondensationHero from './CondensationHero'
-import Profile from './Profile'
+import App from './App'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <main>
-      <CondensationHero />
-      <Profile />
-    </main>
+    <App />
   </StrictMode>,
 )
