@@ -7,19 +7,19 @@ export interface SkylinePlate {
 
 export const PLATES: Record<WeatherMood, SkylinePlate> = {
   rain: {
-    sharp: new URL('./assets/nyc-rain.jpg', import.meta.url).href,
-    fog: new URL('./assets/nyc-rain-fog.jpg', import.meta.url).href,
+    sharp: new URL('./assets/nyc-rain.webp', import.meta.url).href,
+    fog: new URL('./assets/nyc-rain-fog.webp', import.meta.url).href,
   },
   'clear-day': {
-    sharp: new URL('./assets/nyc-clear-day.jpg', import.meta.url).href,
-    fog: new URL('./assets/nyc-clear-day-fog.jpg', import.meta.url).href,
+    sharp: new URL('./assets/nyc-clear-day.webp', import.meta.url).href,
+    fog: new URL('./assets/nyc-clear-day-fog.webp', import.meta.url).href,
   },
   'clear-night': {
-    sharp: new URL('./assets/nyc-clear-night.jpg', import.meta.url).href,
-    fog: new URL('./assets/nyc-clear-night-fog.jpg', import.meta.url).href,
+    sharp: new URL('./assets/nyc-clear-night.webp', import.meta.url).href,
+    fog: new URL('./assets/nyc-clear-night-fog.webp', import.meta.url).href,
   },
   snow: {
-    sharp: new URL('./assets/nyc-snow.jpg', import.meta.url).href,
-    fog: new URL('./assets/nyc-snow-fog.jpg', import.meta.url).href,
+    sharp: new URL('./assets/nyc-snow.webp', import.meta.url).href,
+    fog: new URL('./assets/nyc-snow-fog.webp', import.meta.url).href,
   },
 }
